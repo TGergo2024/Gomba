@@ -1,6 +1,8 @@
 //Package-ek importálása
 const express = require('express');
 
+const http = require('http');
+const { Server } = require("socket.io");
 const cors = require('cors');
 const { idozitettFLTorles } = require('./idozitettFeketeListaTorles')
 
@@ -43,10 +45,33 @@ const forumRouter = require('./routes/forum.route');
 
 //Az express Szerver konfigurálása
 const app = express();
+const server = http.createServer(app);
 app.use(express.json());
 
 app.use(cors({ origin: 'http://localhost:4200', credentials: true }));
+
+const io = new Server(server, {
+    cors: {
+        origin: "http://localhost:4200", // Engedélyezzük a frontend portját
+        methods: ["GET", "POST"]
+    }
+});
+
 const PORT = 3000;
+
+io.on('connection', (socket) => {
+    console.log('Új kliens csatlakozott a chathez:', socket.id);
+
+    // Üzenet fogadása és továbbküldése mindenkinek
+    socket.on('chat message', (msg) => {
+        // Itt később elmentheted az üzenetet adatbázisba is, ha szükséges
+        io.emit('chat message', msg);
+    });
+
+    socket.on('disconnect', () => {
+        console.log('A kliens kilépett:', socket.id);
+    });
+});
 
 //route-ok definiálása
 app.use("/",regisztracioRouter);
@@ -69,7 +94,7 @@ sequelize.authenticate().then(() => {
   sequelize.modelManager.addModel(KommentModel);
 
   sequelize.sync({}).then(() =>{
-    app.listen(PORT, () => {
+    server.listen(PORT, () => {
       console.log(`A szerver elindult és elérhető a http://localhost:${PORT} URL-en!`)
 
       idozitettFLTorles.start()

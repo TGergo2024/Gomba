@@ -7,7 +7,7 @@
     <li><a routerLink="/enciklopedia">Enciklopédia</a></li>
     <li><a routerLink="/tura">Túrák</a></li>
     <li><a routerLink="/terkep">Térkép</a></li>
-    <li><a routerLink="/forum">Fórum</a></li>
+    <li><a *ngIf="localStorage.getItem('access')" routerLink="forum">Chat</a></li>
     <li><a *ngIf="localStorage.getItem('access')" routerLink="felhasznalo">Profil</a></li>
     <li><a *ngIf="!localStorage.getItem('access')" routerLink="/regisztracio">Regisztráció</a></li>
     <li><a *ngIf="!localStorage.getItem('access')" routerLink="/bejelentkezes">Bejelentkezés</a></li>

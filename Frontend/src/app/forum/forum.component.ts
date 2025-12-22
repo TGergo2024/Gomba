@@ -1,13 +1,13 @@
-import {Component, inject, OnInit, TemplateRef} from '@angular/core';
-import {NgbModal} from "@ng-bootstrap/ng-bootstrap";
+import {Component, OnInit, OnDestroy } from '@angular/core';
 import {FormsModule} from "@angular/forms";
-import {NgForOf, NgIf} from "@angular/common";
-import {PosztKommenttel, Poszt, Komment} from "./forum";
+import {NgForOf} from "@angular/common";
 import {ForumService} from "../forum.service";
-import {HttpClient, HttpHeaders} from "@angular/common/http";
+import {HttpClient} from "@angular/common/http";
 import {AuthService} from "../auth.service";
-import {MatIconModule} from '@angular/material/icon'
+import { io, Socket } from 'socket.io-client';
+import {UserData} from "../felhasznaloAdatObj";
 import {jwtDecode, JwtPayload} from "jwt-decode";
+
 
 
 
@@ -16,84 +16,55 @@ import {jwtDecode, JwtPayload} from "jwt-decode";
   standalone: true,
   imports: [
     FormsModule,
-    NgIf,
     NgForOf,
-    MatIconModule
   ],
   templateUrl: './forum.component.html',
   styleUrl: './forum.component.css'
 })
-export class ForumComponent implements OnInit{
+export class ForumComponent implements OnInit, OnDestroy{
 
   constructor(protected forumService: ForumService, protected http: HttpClient, protected authService: AuthService) { }
 
-  private modalService = inject(NgbModal);
+     felhasznalo: UserData = {
+        felhasznalonev: '',
+        felhasznaloID: '',
+        email: '',
+        token: ''
+      }
 
-  ujPoszt: Poszt = {
-    Poszt_id: '',
-    Cim : '',
-    Szoveg: '',
-    PosztoloNeve: ''
-  }
-  Posztok : Poszt[] = []
+    tokenIDjson: any
+    messages: string[] = []; // üzenetek
+    newMessage: string = ''; // input mező 
+    socket: Socket | undefined;
+  
+  ngOnInit(): void {
+    this.tokenIDjson = {"token" : localStorage.getItem('access')}
+    const dekodoltToken = jwtDecode(this.tokenIDjson.token) as JwtPayload & { felhasznalonev: string, userId: string }
+    this.felhasznalo.felhasznalonev = dekodoltToken.felhasznalonev
+    // Szerver kapcsolat
+    this.socket = io('http://localhost:3000');
 
-  ujKomment: Komment = {
-    Komment_id: '',
-    Komment: '',
-    Kommentelo: ''
-  }
-
-  Kommentek : Komment[] = []
-
-
-
-  PosztokKommenttel : PosztKommenttel[] = []
-
-  felhasznalonev = ''
-
-  ngOnInit() {
-
-    const token = localStorage.getItem('access')
-    if (!token) {
-      console.error("Nincs token")
-
-      return this.http.get<Poszt>(this.forumService.posztLekeresRoute).subscribe((valasz: any) => {
-        this.Posztok = valasz.posztok
-
-      })
-    }
-    const dekodoltToken = jwtDecode(token) as JwtPayload & { felhasznalonev: string }
-
-      this.felhasznalonev = dekodoltToken.felhasznalonev
-
-    return this.http.get<Poszt>(this.forumService.posztLekeresRoute).subscribe((valasz: any) => {
-      this.Posztok = valasz.posztok
-    })
-  }
-
-
-
-  PosztMegniytasModal(PosztMegnyitas: TemplateRef<any>, Poszt: string) {
-    this.modalService.open(PosztMegnyitas, {ariaLabelledBy: 'PosztMegnyitasModal'})
-    const headers = new HttpHeaders({
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + this.authService.tokenIDjson.token,
-      'posztId': Poszt
+    // Üzenet fogadás
+    this.socket.on('chat message', (msg: string) => {
+      // Tömb frissítés
+      this.messages.push(msg);
     });
-    return this.http.get<PosztKommenttel>(this.forumService.posztKommenttelLekeresRoute, {headers}).subscribe((valasz : any) => {
-      this.PosztokKommenttel = valasz.poszt
-      this.Kommentek = valasz.kommentek
-    })
   }
 
-  PosztLetrehozasModal(PosztLetrehozas: TemplateRef<any>) {
-    this.modalService.open(PosztLetrehozas, { ariaLabelledBy: 'PosztLetrehozasModal' })
+  // Üzenet küldés
+  sendMessage() {
+    if (this.newMessage.trim() && this.socket) {
+      this.socket.emit('chat message', this.newMessage);
+      this.newMessage = ''; 
+    }
   }
 
-  PosztModositasModal(PosztModositas: TemplateRef<any>) {
-    this.modalService.open(PosztModositas, { ariaLabelledBy: 'PosztModositasModal' })
+  // Kapcsolat bontás oldal elhagyáskor
+  ngOnDestroy(): void {
+    if (this.socket) {
+      this.socket.disconnect();
+    }
   }
-
 
   protected readonly localStorage = localStorage;
 }
